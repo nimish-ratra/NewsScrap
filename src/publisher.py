@@ -5,7 +5,7 @@ import json
 
 logger = logging.getLogger(__name__)
 
-def publish_to_website(article: dict, letter_html: str, html_path: str) -> bool:
+def publish_to_website(article: dict, markdown_content: str) -> bool:
     """
     Sends the generated newsletter data to a custom website webhook/endpoint.
     """
@@ -24,21 +24,12 @@ def publish_to_website(article: dict, letter_html: str, html_path: str) -> bool:
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
         
-    # Read the full HTML from disk
-    full_html = ""
-    try:
-        with open(html_path, "r", encoding="utf-8") as f:
-            full_html = f.read()
-    except Exception as e:
-        logger.warning(f"Could not read HTML file for webhook: {e}")
-        
     payload = {
         "title": f"DarkPulse Brief: {article['title']}",
         "article_title": article['title'],
         "original_url": article['link'],
         "published_date": article.get('published', ''),
-        "letter_html": letter_html,   # The AI-generated 3-4 paragraphs
-        "full_html": full_html,       # The complete rendered template
+        "markdown_content": markdown_content,  # The AI-generated Markdown
     }
     
     # Encode base64 image if exists

@@ -1,6 +1,5 @@
 import os
 import logging
-import sqlite3
 from datetime import datetime
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
@@ -12,7 +11,6 @@ from .storage import (
     mark_articles_in_newsletter
 )
 from .summarizer import select_best_article, generate_featured_newsletter
-from .newsletter import render_newsletter
 from .publisher import publish_to_website
 
 logger = logging.getLogger(__name__)
@@ -24,15 +22,11 @@ def run_pipeline():
     logger.info("Starting DarkPulse pipeline...")
     
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    db_path = os.path.join(project_root, 'data', 'darkpulse.db')
     images_dir = os.path.join(project_root, 'output', 'images')
-    newsletters_dir = os.path.join(project_root, 'output', 'newsletters')
-    template_path = os.path.join(project_root, 'templates', 'newsletter.html')
     
-    max_articles = int(os.environ.get('MAX_ARTICLES', 15))
+    max_articles = int(os.environ.get('MAX_ARTICLES', 10))
     
-    init_db(db_path)
-    conn = sqlite3.connect(db_path)
+    init_db()
     
     # 1. Fetch RSS feed
     articles = fetch_rss_feed(limit=max_articles)
@@ -41,16 +35,15 @@ def run_pipeline():
     # 2. Filter new articles
     for article in articles:
         guid = article['guid']
-        if is_already_scraped(conn, guid):
+        if is_already_scraped(guid):
             logger.debug(f"Article already scraped, skipping: {guid}")
             continue
             
         new_articles.append(article)
-        insert_article(conn, article)
+        insert_article(article)
     
     if not new_articles:
         logger.info("No new articles found in RSS feed. Skipping newsletter generation.")
-        conn.close()
         return
         
     logger.info(f"Found {len(new_articles)} new articles. Sending to AI for selection...")
@@ -60,7 +53,6 @@ def run_pipeline():
     
     if not best_article:
         logger.error("Failed to select an article.")
-        conn.close()
         return
         
     logger.info(f"Selected Featured Article: {best_article['title']}")
@@ -69,51 +61,53 @@ def run_pipeline():
     if best_article.get('image_url'):
         local_image_path = download_image(best_article['image_url'], best_article['guid'], images_dir)
         if local_image_path:
-            update_article_image(conn, best_article['guid'], local_image_path)
+            update_article_image(best_article['guid'], local_image_path)
             best_article['local_image_path'] = local_image_path
             
-    # 5. Generate Newsletter Letter
-    letter_html = generate_featured_newsletter(best_article)
+    # 5. Generate Newsletter Markdown
+    markdown_content = generate_featured_newsletter(best_article)
     
-    # 6. Render Newsletter
-    html_path, pdf_path = render_newsletter(best_article, letter_html, newsletters_dir, template_path)
+    # 6. Publish to Website
+    publish_to_website(best_article, markdown_content)
     
     # 7. Update DB
-    newsletter_filename = os.path.basename(html_path)
+    newsletter_filename = f"markdown_export_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
     
     newsletter_meta = {
         'filename': newsletter_filename,
         'generated_at': datetime.utcnow().isoformat(),
         'article_count': 1,
-        'html_path': html_path,
-        'pdf_path': pdf_path
+        'html_path': 'none',
+        'pdf_path': 'none'
     }
-    insert_newsletter(conn, newsletter_meta)
+    insert_newsletter(newsletter_meta)
     
     # Mark the chosen one as featured
-    mark_articles_in_newsletter(conn, [best_article['guid']], newsletter_filename)
+    mark_articles_in_newsletter([best_article['guid']], newsletter_filename)
     
     # Mark the remaining new articles as 'skipped' so they don't get processed next time
     skipped_guids = [a['guid'] for a in new_articles if a['guid'] != best_article['guid']]
     if skipped_guids:
-        mark_articles_in_newsletter(conn, skipped_guids, "skipped")
+        mark_articles_in_newsletter(skipped_guids, "skipped")
     
-    conn.close()
-    logger.info(f"Featured newsletter generated and saved to {newsletters_dir}")
-    
-    # 8. Publish to Website
-    publish_to_website(best_article, letter_html, html_path)
+    logger.info("Featured markdown published successfully.")
 
 def start_scheduler():
     """
     Start the APScheduler to run the pipeline every N days.
     """
     interval_days = int(os.environ.get('SCHEDULE_INTERVAL_DAYS', 2))
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    db_path = os.path.join(project_root, 'data', 'darkpulse.db')
+    db_url = os.environ.get("DATABASE_URL")
+    
+    if not db_url or "db.supabase.co" in db_url and "password" in db_url:
+        logger.warning("DATABASE_URL not configured properly. Cannot start scheduler.")
+        return
+        
+    # Convert postgresql:// to postgresql+psycopg2:// for SQLAlchemy
+    sqlalchemy_url = db_url.replace("postgresql://", "postgresql+psycopg2://")
     
     jobstores = {
-        'default': SQLAlchemyJobStore(url=f'sqlite:///{db_path}')
+        'default': SQLAlchemyJobStore(url=sqlalchemy_url)
     }
     
     scheduler = BlockingScheduler(jobstores=jobstores)

@@ -88,10 +88,9 @@ def generate_featured_newsletter(article: Dict) -> str:
         "You are 'DarkPulse', a premium cybersecurity intelligence brief. Write a detailed, long-form "
         "newsletter letter (approximately 400-500 words) focusing entirely on the provided story. "
         "Because the provided description is brief, you MUST use your broad cybersecurity knowledge to expand on it. "
-        "Structure your response with clear HTML paragraphs and use <h3> tags for the following sections: "
-        "<h3>The Threat Context</h3>, <h3>Potential Implications</h3>, and <h3>Actionable Mitigation Steps</h3>. "
-        "Format it using pure HTML tags (e.g., <p>, <strong>, <ul>) so it can be injected directly into a web template. "
-        "Do NOT wrap it in a markdown code block (like ```html). "
+        "Structure your response with clean Markdown headers (using ## and ###) for the following sections: "
+        "The Threat Context, Potential Implications, and Actionable Mitigation Steps. "
+        "Format the output strictly in Markdown. Do NOT use HTML tags. "
         "Make the tone urgent, professional, and highly analytical. Under no circumstances should the output be less than 3 full paragraphs."
     )
     
