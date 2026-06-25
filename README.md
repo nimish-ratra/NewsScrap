@@ -8,9 +8,8 @@ DarkPulse is an automated pipeline that scrapes the latest articles from Dark Re
 - **Automated Scraping**: Periodically fetches the latest cybersecurity articles from the Dark Reading RSS feed.
 - **Image Downloading**: Automatically downloads and caches article thumbnail images.
 - **Smart Summarization**: Uses Google's Gemini to generate a detailed, long-form letter focusing on the single most critical story.
-- **Server Publishing**: Automatically pushes generated newsletters to your website via a configurable webhook endpoint.
-- **Professional Rendering**: Builds a dark-themed, premium single-page HTML and PDF newsletter using Jinja2 and WeasyPrint.
-- **Deduplication**: Tracks scraped articles via SQLite to ensure each newsletter only contains new, unseen content.
+- **Server Publishing**: Automatically pushes a raw JSON/Markdown payload to your website via a configurable webhook endpoint.
+- **PostgreSQL Deduplication**: Tracks scraped articles via Supabase (PostgreSQL) to ensure each newsletter only contains new, unseen content.
 
 ## Architecture Diagram
 
@@ -83,10 +82,10 @@ The `.env` file controls the pipeline's behavior:
 - `LLM_MODEL`: The Gemini model to use (default: `gemini-2.5-flash`).
 - `MAX_ARTICLES`: Maximum number of articles to fetch per run from the RSS feed (default: `10`).
 - `SCHEDULE_INTERVAL_DAYS`: Number of days between automated runs (default: `2`).
-- `OUTPUT_DIR`: Base directory for storing images and generated newsletters (default: `output`).
 - `LOG_LEVEL`: Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`).
 - `WEBHOOK_URL`: The custom endpoint on your website server where the newsletter payload will be POSTed.
 - `WEBHOOK_AUTH_TOKEN`: Secret token used to authenticate with your website endpoint.
+- `DATABASE_URL`: Your Supabase (PostgreSQL) connection string (e.g., `postgresql://postgres:password@db.supabase.co:5432/postgres`).
 
 ## Usage
 
@@ -112,8 +111,7 @@ When DarkPulse publishes to your `WEBHOOK_URL`, it sends an HTTP POST request wi
   "article_title": "<Article Title>",
   "original_url": "https://source.com/article",
   "published_date": "Wed, 24 Jun 2026...",
-  "letter_html": "<h3>The Threat</h3><p>...</p>",
-  "full_html": "<html>...</html>",
+  "markdown_content": "## The Threat Context\n...",
   "image_b64": "data:image/jpeg;base64,..."
 }
 ```
