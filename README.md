@@ -97,14 +97,20 @@ python main.py run
 ```
 
 **2. Start the automated scheduler:**
-### Running the Publisher Server
-To keep DarkPulse running constantly on your server (pulling new articles and publishing to your website every 2 days), run the scheduler:
-```bash
-python main.py schedule
-```
+### Deploying to Vercel
+DarkPulse is now configured as a Serverless API! You can deploy it instantly to Vercel.
 
-### Webhook Payload Format
-When DarkPulse publishes to your `WEBHOOK_URL`, it sends an HTTP POST request with a JSON body:
+1. Connect your GitHub repository to Vercel.
+2. In the Vercel Dashboard, go to your project's **Settings > Environment Variables** and add:
+   - `GEMINI_API_KEY`
+   - `DATABASE_URL` (Supabase connection string)
+   - `WEBHOOK_URL` (The API endpoint on your frontend)
+   - `WEBHOOK_AUTH_TOKEN`
+3. Click **Deploy**.
+
+Vercel will automatically read the `vercel.json` file, build the Python environment, and configure a **Cron Job** to trigger the `/api/cron` endpoint every 2 days.
+
+*Warning:* The Vercel Free (Hobby) tier has a 10-second serverless timeout. If the AI summarization takes too long, the function might timeout. Upgrading to Vercel Pro (300s timeout) fixes this.
 ```json
 {
   "title": "DarkPulse Brief: <Article Title>",

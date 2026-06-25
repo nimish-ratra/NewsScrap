@@ -1,8 +1,6 @@
 import os
 import logging
 from datetime import datetime
-from apscheduler.schedulers.blocking import BlockingScheduler
-from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 
 from .scraper import fetch_rss_feed, download_image
 from .storage import (
@@ -44,7 +42,7 @@ def run_pipeline():
     
     if not new_articles:
         logger.info("No new articles found in RSS feed. Skipping newsletter generation.")
-        return
+        return {"status": "skipped", "message": "No new articles found."}
         
     logger.info(f"Found {len(new_articles)} new articles. Sending to AI for selection...")
     
@@ -53,7 +51,7 @@ def run_pipeline():
     
     if not best_article:
         logger.error("Failed to select an article.")
-        return
+        return {"status": "error", "message": "Failed to select an article."}
         
     logger.info(f"Selected Featured Article: {best_article['title']}")
     
@@ -68,7 +66,7 @@ def run_pipeline():
     markdown_content = generate_featured_newsletter(best_article)
     
     # 6. Publish to Website
-    publish_to_website(best_article, markdown_content)
+    published = publish_to_website(best_article, markdown_content)
     
     # 7. Update DB
     newsletter_filename = f"markdown_export_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
@@ -91,40 +89,4 @@ def run_pipeline():
         mark_articles_in_newsletter(skipped_guids, "skipped")
     
     logger.info("Featured markdown published successfully.")
-
-def start_scheduler():
-    """
-    Start the APScheduler to run the pipeline every N days.
-    """
-    interval_days = int(os.environ.get('SCHEDULE_INTERVAL_DAYS', 2))
-    db_url = os.environ.get("DATABASE_URL")
-    
-    if not db_url or "db.supabase.co" in db_url and "password" in db_url:
-        logger.warning("DATABASE_URL not configured properly. Cannot start scheduler.")
-        return
-        
-    # Convert postgresql:// to postgresql+psycopg2:// for SQLAlchemy
-    sqlalchemy_url = db_url.replace("postgresql://", "postgresql+psycopg2://")
-    
-    jobstores = {
-        'default': SQLAlchemyJobStore(url=sqlalchemy_url)
-    }
-    
-    scheduler = BlockingScheduler(jobstores=jobstores)
-    
-    logger.info("Running initial pipeline before starting scheduler...")
-    run_pipeline()
-    
-    scheduler.add_job(
-        run_pipeline,
-        'interval',
-        days=interval_days,
-        id='darkpulse_pipeline',
-        replace_existing=True
-    )
-    
-    logger.info(f"Scheduler started. Pipeline will run every {interval_days} days.")
-    try:
-        scheduler.start()
-    except (KeyboardInterrupt, SystemExit):
-        pass
+    return {"status": "success", "article": best_article['title'], "published": published}
